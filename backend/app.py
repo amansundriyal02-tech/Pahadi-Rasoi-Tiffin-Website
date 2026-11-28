@@ -8,8 +8,6 @@ import razorpay
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
-
-# Restrict browser requests to the deployed storefront. Set this in Render.
 allowed_origin = os.environ.get("FRONTEND_ORIGIN", "https://amansundriyal02-tech.github.io")
 CORS(app, resources={r"/api/*": {"origins": [allowed_origin]}})
 
@@ -17,20 +15,37 @@ KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
 KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
 WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
 
-# Prices are intentionally server-controlled. Update these values only after
-# the kitchen confirms its menu/subscription rates.
-PLAN_PRICES_INR = {
-    "breakfast1": 60,
-    "breakfast7": 350,
-    "breakfast15": 600,
-    "breakfast30": 1100,
-    "lunch7": 490,
-    "lunch15": 900,
-    "lunch30": 1800,
-    "dinner7": 490,
-    "dinner15": 900,
-    "dinner30": 1800,
+# Server-side price catalogue. Client-supplied prices are never trusted.
+ITEM_PRICES_INR = {
+    "1": ("Pahadi Veg Thali", 120),
+    "2": ("Rajma Chawal", 90),
+    "3": ("Aloo Ke Gutke", 70),
+    "4": ("Aloo Paratha", 60),
+    "5": ("Kadhi Chawal", 85),
+    "6": ("Fresh Salad & Raita", 35),
+    "7": ("Instant Maggi", 40),
+    "8": ("Veg Sandwich", 50),
+    "9": ("Soup", 40),
+    "10": ("Onion Pakode", 50),
+    "11": ("Aloo Pakode", 50),
+    "12": ("Pahadi Special Thali", 300),
+    "13": ("Extra Desi Cow Ghee", 10),
+    "14": ("Sprout", 50),
+    "15": ("Fruit Chaat", 50),
 }
+PLAN_PRICES_INR = {
+    "plan-breakfast1": ("Breakfast Tiffin – 1 Day", 60),
+    "plan-breakfast7": ("Breakfast Tiffin – 7 Days", 350),
+    "plan-breakfast15": ("Breakfast Tiffin – 15 Days", 600),
+    "plan-breakfast30": ("Breakfast Tiffin – 1 Month", 1100),
+    "plan-lunch7": ("Lunch Tiffin – 7 Days", 490),
+    "plan-lunch15": ("Lunch Tiffin – 15 Days", 900),
+    "plan-lunch30": ("Lunch Tiffin – 1 Month", 1800),
+    "plan-dinner7": ("Dinner Tiffin – 7 Days", 490),
+    "plan-dinner15": ("Dinner Tiffin – 15 Days", 900),
+    "plan-dinner30": ("Dinner Tiffin – 1 Month", 1800),
+}
+CATALOG = {**ITEM_PRICES_INR, **PLAN_PRICES_INR}
 
 def razorpay_client():
     if not KEY_ID or not KEY_SECRET:
@@ -53,24 +68,47 @@ def health():
 @app.post("/api/create-order")
 def create_order():
     data = request.get_json(silent=True) or {}
-    plan_id = str(data.get("plan_id", "")).strip()
-    if plan_id not in PLAN_PRICES_INR:
-        return jsonify({"error": "Unknown subscription plan. Please refresh and try again."}), 400
+    items = data.get("items")
+    if not isinstance(items, list) or not items or len(items) > 30:
+        return jsonify({"error": "Your cart is empty or contains too many different items."}), 400
 
-    amount_paise = int(Decimal(str(PLAN_PRICES_INR[plan_id])) * 100)
+    verified_items = []
+    amount_rupees = Decimal("0")
+    for item in items:
+        if not isinstance(item, dict):
+            return jsonify({"error": "Invalid cart item."}), 400
+        item_id = str(item.get("id", "")).strip()
+        try:
+            qty = int(item.get("qty", 0))
+        except (TypeError, ValueError):
+            qty = 0
+        if item_id not in CATALOG or qty < 1 or qty > 50:
+            return jsonify({"error": "A cart item is unavailable or has an invalid quantity. Please refresh your menu."}), 400
+        name, price = CATALOG[item_id]
+        amount_rupees += Decimal(price) * qty
+        verified_items.append({"id": item_id, "name": name, "price": price, "qty": qty})
+
+    if amount_rupees <= 0 or amount_rupees > Decimal("100000"):
+        return jsonify({"error": "The cart total is outside the permitted payment range."}), 400
+
+    amount_paise = int(amount_rupees * 100)
     try:
         client = razorpay_client()
         order = client.order.create({
             "amount": amount_paise,
             "currency": "INR",
-            "receipt": "pr-" + plan_id,
-            "notes": {"project": "Pahadi Rasoi", "plan_id": plan_id}
+            "receipt": "pahadi-" + str(os.urandom(5).hex()),
+            "notes": {
+                "project": "Pahadi Rasoi",
+                "items": ", ".join(f'{x["name"]} x{x["qty"]}' for x in verified_items)[:250]
+            }
         })
         return jsonify({
             "order_id": order["id"],
             "amount": order["amount"],
             "currency": order["currency"],
-            "key_id": KEY_ID
+            "key_id": KEY_ID,
+            "items": verified_items
         })
     except Exception:
         app.logger.exception("Razorpay order creation failed")
@@ -85,14 +123,28 @@ def verify_payment():
     if not all((order_id, payment_id, signature)):
         return jsonify({"verified": False, "error": "Missing payment verification fields."}), 400
     try:
-        razorpay_client().utility.verify_payment_signature({
+        client = razorpay_client()
+        client.utility.verify_payment_signature({
             "razorpay_order_id": order_id,
             "razorpay_payment_id": payment_id,
             "razorpay_signature": signature
         })
-        return jsonify({"verified": True, "order_id": order_id, "payment_id": payment_id})
+        order = client.order.fetch(order_id)
+        payment = client.payment.fetch(payment_id)
+        if payment.get("order_id") != order_id or payment.get("amount") != order.get("amount"):
+            return jsonify({"verified": False, "error": "Payment amount or order does not match."}), 400
+        if payment.get("status") != "captured":
+            return jsonify({"verified": False, "error": "Payment has not been captured yet. Please contact the kitchen if money was deducted."}), 409
+        return jsonify({
+            "verified": True,
+            "order_id": order_id,
+            "payment_id": payment_id,
+            "amount": payment.get("amount"),
+            "currency": payment.get("currency")
+        })
     except Exception:
-        return jsonify({"verified": False, "error": "Payment signature verification failed."}), 400
+        app.logger.exception("Payment verification failed")
+        return jsonify({"verified": False, "error": "Payment verification failed. Please contact the kitchen with your payment ID."}), 400
 
 @app.post("/api/webhook")
 def webhook():
@@ -103,8 +155,6 @@ def webhook():
     expected = hmac.new(WEBHOOK_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
     if not supplied or not hmac.compare_digest(expected, supplied):
         return jsonify({"error": "Invalid webhook signature."}), 400
-    # A persistent order database and event de-duplication will be added
-    # before treating webhook events as the source of order fulfilment.
     return jsonify({"received": True}), 200
 
 if __name__ == "__main__":
