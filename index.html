@@ -242,7 +242,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
  try{await startRazorpayPayment(fd);}catch(err){toast(err.message||"Unable to start payment.");}finally{paymentInProgress=false;btn.disabled=false;btn.textContent=old;}
 });
 $("#resetDemo").addEventListener("click",()=>{if(confirm("Delete all demo orders and cart data from this browser?")){orders=[];cart=[];save();renderAdmin();renderCart();toast("Demo data reset")}});
-$("#copyUpiModal").addEventListener("click",()=>{if(navigator.clipboard)navigator.clipboard.writeText("YOUR_BUSINESS_UPI_ID").then(()=>toast("UPI ID copied")).catch(()=>toast("Copy manually: YOUR_BUSINESS_UPI_ID"));else toast("Copy manually: YOUR_BUSINESS_UPI_ID")});$("#copyUpi").addEventListener("click",()=>{if(navigator.clipboard)navigator.clipboard.writeText("YOUR_BUSINESS_UPI_ID").then(()=>toast("UPI ID copied")).catch(()=>toast("Copy manually: YOUR_BUSINESS_UPI_ID"));else toast("Copy manually: YOUR_BUSINESS_UPI_ID")});$("#year").textContent=new Date().getFullYear();renderFeatured();renderMenu();renderPlans();renderCart();renderWeeklyMenu();$("#weeklyDay").addEventListener("change",renderWeeklyMenu);
+$("#year").textContent=new Date().getFullYear();renderFeatured();renderMenu();renderPlans();renderCart();renderWeeklyMenu();$("#weeklyDay").addEventListener("change",renderWeeklyMenu);
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 
 </script>
