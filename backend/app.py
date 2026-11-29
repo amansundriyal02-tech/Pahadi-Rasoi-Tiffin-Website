@@ -126,6 +126,7 @@ def health():
         "razorpay_configured": configured,
         "supabase_configured": database_configured,
         "supabase_connected": database_connected,
+        "owner_login_configured": bool(OWNER_EMAIL and OWNER_PASSWORD and OWNER_SESSION_SECRET),
         "mode": "live" if KEY_ID.startswith("rzp_live_") else "test"
     })
 
