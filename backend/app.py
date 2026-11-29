@@ -118,6 +118,8 @@ def health():
     if database_configured:
         try:
             supabase_client().table("app_settings").select("key").limit(1).execute()
+            supabase_client().table("orders").select("id").limit(1).execute()
+            supabase_client().table("subscriptions").select("id").limit(1).execute()
             database_connected = True
         except Exception:
             app.logger.exception("Supabase connection health check failed")
@@ -134,9 +136,14 @@ def health():
 def create_order():
     data = request.get_json(silent=True) or {}
     items = data.get("items")
+    customer = data.get("customer") or {}
     if not isinstance(items, list) or not items or len(items) > 30:
         return jsonify({"error": "Your cart is empty or contains too many different items."}), 400
-
+    name = str(customer.get("name", "")).strip()[:120]
+    phone = str(customer.get("phone", "")).strip()[:20]
+    address = str(customer.get("address", "")).strip()[:500]
+    if not name or not phone or not address:
+        return jsonify({"error": "Please provide your name, phone number and delivery address."}), 400
     verified_items = []
     amount_rupees = Decimal("0")
     for item in items:
@@ -149,32 +156,37 @@ def create_order():
             qty = 0
         if item_id not in CATALOG or qty < 1 or qty > 50:
             return jsonify({"error": "A cart item is unavailable or has an invalid quantity. Please refresh your menu."}), 400
-        name, price = CATALOG[item_id]
+        item_name, price = CATALOG[item_id]
         amount_rupees += Decimal(price) * qty
-        verified_items.append({"id": item_id, "name": name, "price": price, "qty": qty})
-
+        verified_items.append({"id": item_id, "name": item_name, "price": price, "qty": qty})
     if amount_rupees <= 0 or amount_rupees > Decimal("100000"):
         return jsonify({"error": "The cart total is outside the permitted payment range."}), 400
-
     amount_paise = int(amount_rupees * 100)
     try:
-        client = razorpay_client()
-        order = client.order.create({
-            "amount": amount_paise,
-            "currency": "INR",
+        order = razorpay_client().order.create({
+            "amount": amount_paise, "currency": "INR",
             "receipt": "pahadi-" + str(os.urandom(5).hex()),
-            "notes": {
-                "project": "Pahadi Rasoi",
-                "items": ", ".join(f'{x["name"]} x{x["qty"]}' for x in verified_items)[:250]
-            }
+            "notes": {"project": "Pahadi Rasoi"}
         })
-        return jsonify({
-            "order_id": order["id"],
-            "amount": order["amount"],
-            "currency": order["currency"],
-            "key_id": KEY_ID,
-            "items": verified_items
-        })
+        try:
+            supabase_client().table("orders").insert({
+                "razorpay_order_id": order["id"],
+                "customer_name": name, "phone": phone, "address": address,
+                "duration_unit": str(customer.get("durationUnit", ""))[:30] or None,
+                "duration_count": int(customer.get("durationCount") or 0) or None,
+                "meals": customer.get("meals") if isinstance(customer.get("meals"), list) else [],
+                "service_days": customer.get("serviceDays") if isinstance(customer.get("serviceDays"), list) else [],
+                "start_date": customer.get("startDate") or None,
+                "notes": str(customer.get("notes", ""))[:1000],
+                "items": verified_items, "total_paise": amount_paise,
+                "payment_status": "Pending", "order_status": "Awaiting Payment"
+            }).execute()
+        except Exception:
+            app.logger.exception("Could not save pending order to Supabase")
+            return jsonify({"error": "We could not save your order securely. Please try again; you have not been charged."}), 503
+        return jsonify({"order_id": order["id"], "amount": order["amount"],
+                        "currency": order["currency"], "key_id": KEY_ID,
+                        "items": verified_items})
     except Exception:
         app.logger.exception("Razorpay order creation failed")
         return jsonify({"error": "Unable to start payment right now. Please try again."}), 502
@@ -200,6 +212,28 @@ def verify_payment():
             return jsonify({"verified": False, "error": "Payment amount or order does not match."}), 400
         if payment.get("status") != "captured":
             return jsonify({"verified": False, "error": "Payment has not been captured yet. Please contact the kitchen if money was deducted."}), 409
+        db = supabase_client()
+        saved = db.table("orders").select("*").eq("razorpay_order_id", order_id).limit(1).execute()
+        if not saved.data:
+            app.logger.error("Verified Razorpay order has no matching Supabase order: %s", order_id)
+            return jsonify({"verified": False, "error": "Payment is verified but the order record needs manual review. Please contact the kitchen with your payment ID."}), 503
+        row = saved.data[0]
+        updated = db.table("orders").update({
+            "razorpay_payment_id": payment_id, "payment_status": "Paid",
+            "order_status": "Confirmed",
+            "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        }).eq("razorpay_order_id", order_id).execute()
+        if not updated.data:
+            return jsonify({"verified": False, "error": "Payment is verified but order confirmation could not be saved. Please contact the kitchen with your payment ID."}), 503
+        if any(str(item.get("id", "")).startswith("plan-") for item in (row.get("items") or [])):
+            db.table("subscriptions").upsert({
+                "order_id": row["id"], "customer_name": row["customer_name"],
+                "phone": row["phone"], "address": row["address"],
+                "duration_unit": row.get("duration_unit"), "duration_count": row.get("duration_count"),
+                "meals": row.get("meals") or [], "service_days": row.get("service_days") or [],
+                "start_date": row.get("start_date"), "amount_paise": row["total_paise"],
+                "status": "Active"
+            }, on_conflict="order_id").execute()
         return jsonify({
             "verified": True,
             "order_id": order_id,
