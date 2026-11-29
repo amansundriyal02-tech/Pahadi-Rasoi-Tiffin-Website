@@ -110,6 +110,49 @@ def owner_session():
         return jsonify({"authenticated": False}), 401
     return jsonify({"authenticated": True, "owner": OWNER_EMAIL})
 
+@app.get("/api/owner/orders")
+def owner_orders():
+    if not owner_required():
+        return jsonify({"error": "Unauthorized"}), 401
+    try:
+        result = supabase_client().table("orders").select("*").order("created_at", desc=True).limit(500).execute()
+        return jsonify({"orders": result.data or []})
+    except Exception:
+        app.logger.exception("Could not load owner orders")
+        return jsonify({"error": "Unable to load orders from the database."}), 503
+
+@app.get("/api/owner/subscriptions")
+def owner_subscriptions():
+    if not owner_required():
+        return jsonify({"error": "Unauthorized"}), 401
+    try:
+        result = supabase_client().table("subscriptions").select("*").order("created_at", desc=True).limit(500).execute()
+        return jsonify({"subscriptions": result.data or []})
+    except Exception:
+        app.logger.exception("Could not load owner subscriptions")
+        return jsonify({"error": "Unable to load subscriptions from the database."}), 503
+
+@app.patch("/api/owner/orders/<int:order_id>")
+def owner_update_order(order_id):
+    if not owner_required():
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("status", "")).strip()
+    allowed = {"Confirmed", "Preparing", "Ready", "Out for Delivery", "Delivered", "Cancelled"}
+    if status not in allowed:
+        return jsonify({"error": "Invalid order status."}), 400
+    try:
+        result = supabase_client().table("orders").update({
+            "order_status": status,
+            "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        }).eq("id", order_id).execute()
+        if not result.data:
+            return jsonify({"error": "Order not found."}), 404
+        return jsonify({"updated": True, "order": result.data[0]})
+    except Exception:
+        app.logger.exception("Could not update order status")
+        return jsonify({"error": "Unable to update order status."}), 503
+
 @app.get("/api/health")
 def health():
     configured = bool(KEY_ID and KEY_SECRET)
