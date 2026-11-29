@@ -1,6 +1,9 @@
 import hmac
 import hashlib
 import os
+import json
+import time
+import base64
 from decimal import Decimal
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -17,6 +20,9 @@ KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
 WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "").strip().lower()
+OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "")
+OWNER_SESSION_SECRET = os.environ.get("OWNER_SESSION_SECRET", "")
 
 def supabase_client():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
@@ -63,6 +69,46 @@ def razorpay_client():
 @app.get("/")
 def home():
     return jsonify({"service": "Pahadi Rasoi payment API", "status": "running"})
+
+def _b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+def _owner_token_valid(token):
+    if not OWNER_SESSION_SECRET or not token or "." not in token:
+        return False
+    try:
+        payload_part, signature = token.rsplit(".", 1)
+        expected = hmac.new(OWNER_SESSION_SECRET.encode("utf-8"), payload_part.encode("ascii"), hashlib.sha256).digest()
+        if not hmac.compare_digest(_b64url(expected), signature):
+            return False
+        payload = json.loads(base64.urlsafe_b64decode(payload_part + "=" * (-len(payload_part) % 4)))
+        return payload.get("sub") == OWNER_EMAIL and int(payload.get("exp", 0)) > int(time.time())
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return False
+
+def owner_required():
+    header = request.headers.get("Authorization", "")
+    token = header[7:].strip() if header.startswith("Bearer ") else ""
+    return _owner_token_valid(token)
+
+@app.post("/api/owner/login")
+def owner_login():
+    if not (OWNER_EMAIL and OWNER_PASSWORD and OWNER_SESSION_SECRET):
+        return jsonify({"error": "Owner login is not configured yet. Set OWNER_EMAIL, OWNER_PASSWORD and OWNER_SESSION_SECRET in Render."}), 503
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email", "")).strip().lower()
+    password = str(data.get("password", ""))
+    if not (hmac.compare_digest(email, OWNER_EMAIL) and hmac.compare_digest(password, OWNER_PASSWORD)):
+        return jsonify({"error": "Email or password is incorrect."}), 401
+    payload = _b64url(json.dumps({"sub": OWNER_EMAIL, "exp": int(time.time()) + 8 * 60 * 60}, separators=(",", ":")).encode("utf-8"))
+    signature = _b64url(hmac.new(OWNER_SESSION_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest())
+    return jsonify({"token": payload + "." + signature, "expires_in": 28800})
+
+@app.get("/api/owner/session")
+def owner_session():
+    if not owner_required():
+        return jsonify({"authenticated": False}), 401
+    return jsonify({"authenticated": True, "owner": OWNER_EMAIL})
 
 @app.get("/api/health")
 def health():
