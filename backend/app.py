@@ -5,6 +5,7 @@ from decimal import Decimal
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 import razorpay
+from supabase import create_client
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
@@ -14,6 +15,13 @@ CORS(app, resources={r"/api/*": {"origins": [allowed_origin]}})
 KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
 KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
 WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "").strip()
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+
+def supabase_client():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise RuntimeError("Supabase credentials are not configured.")
+    return create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
 # Server-side price catalogue. Client-supplied prices are never trusted.
 ITEM_PRICES_INR = {
@@ -59,9 +67,19 @@ def home():
 @app.get("/api/health")
 def health():
     configured = bool(KEY_ID and KEY_SECRET)
+    database_configured = bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)
+    database_connected = False
+    if database_configured:
+        try:
+            supabase_client().table("app_settings").select("key").limit(1).execute()
+            database_connected = True
+        except Exception:
+            app.logger.exception("Supabase connection health check failed")
     return jsonify({
         "status": "ok",
         "razorpay_configured": configured,
+        "supabase_configured": database_configured,
+        "supabase_connected": database_connected,
         "mode": "live" if KEY_ID.startswith("rzp_live_") else "test"
     })
 
