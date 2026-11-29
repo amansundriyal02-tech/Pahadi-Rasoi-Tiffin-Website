@@ -336,7 +336,7 @@ def create_order():
                 "service_days": customer.get("serviceDays") if isinstance(customer.get("serviceDays"), list) else [],
                 "start_date": customer.get("startDate") or None,
                 "notes": str(customer.get("notes", ""))[:1000],
-                "items": verified_items, "total_paise": amount_paise,
+                "items": verified_items, "total_inr": float(amount_rupees), "total_paise": amount_paise,
                 "payment_status": "Pending", "order_status": "Awaiting Payment"
             }).execute()
         except Exception:
