@@ -11,7 +11,7 @@ import razorpay
 from supabase import create_client
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
 allowed_origin = os.environ.get("FRONTEND_ORIGIN", "https://amansundriyal02-tech.github.io")
 CORS(app, resources={r"/api/*": {"origins": [allowed_origin]}})
 
@@ -153,6 +153,111 @@ def owner_update_order(order_id):
         app.logger.exception("Could not update order status")
         return jsonify({"error": "Unable to update order status."}), 503
 
+
+def default_catalog():
+    return {
+        "foods": [
+            {"id": 1, "name": "Pahadi Veg Thali", "category": "Thali", "price": 120, "emoji": "🍛", "desc": "Roti, seasonal sabzi, dal, rice, salad and pickle."},
+            {"id": 2, "name": "Rajma Chawal", "category": "Pahadi", "price": 90, "emoji": "🍲", "desc": "Comforting slow-cooked rajma served with steamed rice."},
+            {"id": 3, "name": "Aloo Ke Gutke", "category": "Pahadi", "price": 70, "emoji": "🥔", "desc": "A classic pahadi-style potato preparation with spices."},
+            {"id": 4, "name": "Aloo Paratha", "category": "Breakfast", "price": 60, "emoji": "🫓", "desc": "Stuffed paratha served with curd and pickle."},
+            {"id": 5, "name": "Kadhi Chawal", "category": "Thali", "price": 85, "emoji": "🥣", "desc": "Homestyle kadhi with rice and a seasonal side."},
+            {"id": 6, "name": "Fresh Salad & Raita", "category": "Sides", "price": 35, "emoji": "🥗", "desc": "A refreshing side made fresh for your meal."},
+            {"id": 7, "name": "Instant Maggi", "category": "Snacks", "price": 40, "emoji": "🍜", "desc": "Hot instant Maggi noodles."},
+            {"id": 8, "name": "Veg Sandwich", "category": "Snacks", "price": 50, "emoji": "🥪", "desc": "Fresh vegetable sandwich."},
+            {"id": 9, "name": "Soup", "category": "Snacks", "price": 40, "emoji": "🍲", "desc": "Warm soup of the day."},
+            {"id": 10, "name": "Onion Pakode", "category": "Snacks", "price": 50, "emoji": "🧅", "desc": "Crispy onion pakode."},
+            {"id": 11, "name": "Aloo Pakode", "category": "Snacks", "price": 50, "emoji": "🥔", "desc": "Crispy aloo pakode."},
+            {"id": 12, "name": "Pahadi Special Thali", "category": "Thali", "price": 300, "emoji": "🍱", "desc": "A special pahadi meal."},
+            {"id": 13, "name": "Extra Desi Cow Ghee", "category": "Thali Add-ons", "price": 10, "emoji": "🧈", "desc": "Extra serving of Desi Cow Ghee."},
+            {"id": 14, "name": "Sprout", "category": "Thali Add-ons", "price": 50, "emoji": "🥗", "desc": "Fresh sprout bowl."},
+            {"id": 15, "name": "Fruit Chaat", "category": "Thali Add-ons", "price": 50, "emoji": "🍎", "desc": "Fresh seasonal fruit chaat."}
+        ],
+        "plans": [
+            {"id":"breakfast1","name":"Breakfast Tiffin – 1 Day","price":60,"duration":"1 day","desc":"Try one fresh breakfast for ₹60.","items":["Breakfast for 1 day","₹60 total","Advance payment"]},
+            {"id":"breakfast7","name":"Breakfast Tiffin – 7 Days","price":350,"duration":"7 days","desc":"₹50 per breakfast for a 7-day subscription.","items":["Breakfast daily for 7 days","₹50 per day","Advance payment"]},
+            {"id":"breakfast15","name":"Breakfast Tiffin – 15 Days","price":600,"duration":"15 days","desc":"₹40 per breakfast for 15 days or longer.","items":["Breakfast daily for 15 days","₹40 per day","Advance payment"]},
+            {"id":"breakfast30","name":"Breakfast Tiffin – 1 Month","price":1100,"duration":"30 days","desc":"Best value: approximately ₹36.67 per breakfast.","items":["Breakfast daily for 30 days","₹1,100 total","Advance payment"],"featured":True},
+            {"id":"lunch7","name":"Lunch Tiffin – 7 Days","price":490,"duration":"7 days","desc":"₹70 per lunch for a 7-day subscription.","items":["Lunch daily for 7 days","₹70 per day","Advance payment"]},
+            {"id":"lunch15","name":"Lunch Tiffin – 15 Days","price":900,"duration":"15 days","desc":"₹60 per lunch for 15 days or longer.","items":["Lunch daily for 15 days","₹60 per day","Advance payment"]},
+            {"id":"lunch30","name":"Lunch Tiffin – 1 Month","price":1800,"duration":"30 days","desc":"₹60 per lunch, based on 30 days.","items":["Lunch daily for 30 days","₹1,800 total","Advance payment"]},
+            {"id":"dinner7","name":"Dinner Tiffin – 7 Days","price":490,"duration":"7 days","desc":"Same rates as lunch: ₹70 per dinner.","items":["Dinner daily for 7 days","₹70 per day","Advance payment"]},
+            {"id":"dinner15","name":"Dinner Tiffin – 15 Days","price":900,"duration":"15 days","desc":"Same rates as lunch: ₹60 per dinner.","items":["Dinner daily for 15 days","₹60 per day","Advance payment"]},
+            {"id":"dinner30","name":"Dinner Tiffin – 1 Month","price":1800,"duration":"30 days","desc":"Same rates as lunch: ₹60 per dinner.","items":["Dinner daily for 30 days","₹1,800 total","Advance payment"]}
+        ]
+    }
+
+def get_catalog():
+    try:
+        result = supabase_client().table("app_settings").select("value").eq("key", "menu_catalog").limit(1).execute()
+        if result.data and isinstance(result.data[0].get("value"), dict):
+            saved = result.data[0]["value"]
+            if isinstance(saved.get("foods"), list) and isinstance(saved.get("plans"), list):
+                return saved
+    except Exception:
+        app.logger.exception("Could not read shared menu catalogue")
+    return default_catalog()
+
+@app.get("/api/catalog")
+def public_catalog():
+    try:
+        return jsonify(get_catalog())
+    except Exception:
+        app.logger.exception("Could not load public catalogue")
+        return jsonify({"error": "Menu is temporarily unavailable."}), 503
+
+@app.put("/api/owner/catalog")
+def owner_save_catalog():
+    if not owner_required():
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    foods, plans = data.get("foods"), data.get("plans")
+    if not isinstance(foods, list) or not isinstance(plans, list) or len(foods) > 200 or len(plans) > 100:
+        return jsonify({"error": "Invalid menu or tiffin plan data."}), 400
+    try:
+        clean_foods = []
+        seen = set()
+        for item in foods:
+            if not isinstance(item, dict):
+                return jsonify({"error": "Invalid food item."}), 400
+            item_id = str(item.get("id", "")).strip()
+            name = str(item.get("name", "")).strip()[:120]
+            price = int(item.get("price", -1))
+            if not item_id or item_id in seen or not name or price < 0 or price > 100000:
+                return jsonify({"error": "Each food needs a unique ID, name and valid rate."}), 400
+            seen.add(item_id)
+            photo = str(item.get("photo", ""))[:2_000_000]
+            clean_foods.append({
+                "id": int(item_id) if item_id.isdigit() else item_id,
+                "name": name, "category": str(item.get("category", "Other"))[:60],
+                "price": price, "emoji": str(item.get("emoji", "🍲"))[:12],
+                "desc": str(item.get("desc", ""))[:500], "photo": photo
+            })
+        clean_plans = []
+        seen = set()
+        for plan in plans:
+            if not isinstance(plan, dict):
+                return jsonify({"error": "Invalid tiffin plan."}), 400
+            plan_id = str(plan.get("id", "")).strip()
+            name = str(plan.get("name", "")).strip()[:120]
+            price = int(plan.get("price", -1))
+            if not plan_id or plan_id in seen or not name or price < 0 or price > 100000:
+                return jsonify({"error": "Each plan needs a unique ID, name and valid rate."}), 400
+            seen.add(plan_id)
+            clean_plans.append({
+                "id": plan_id, "name": name, "price": price,
+                "duration": str(plan.get("duration", ""))[:50],
+                "desc": str(plan.get("desc", ""))[:500],
+                "items": [str(x)[:120] for x in plan.get("items", [])[:20]],
+                "featured": bool(plan.get("featured", False))
+            })
+        payload = {"foods": clean_foods, "plans": clean_plans}
+        supabase_client().table("app_settings").upsert({"key": "menu_catalog", "value": payload}, on_conflict="key").execute()
+        return jsonify({"saved": True, "catalog": payload})
+    except Exception:
+        app.logger.exception("Could not save shared menu catalogue")
+        return jsonify({"error": "Unable to save menu to the database. Please try again."}), 503
+
 @app.get("/api/health")
 def health():
     configured = bool(KEY_ID and KEY_SECRET)
@@ -189,6 +294,16 @@ def create_order():
         return jsonify({"error": "Please provide your name, phone number and delivery address."}), 400
     verified_items = []
     amount_rupees = Decimal("0")
+    try:
+        catalog = get_catalog()
+        live_catalog = {}
+        for f in catalog.get("foods", []):
+            live_catalog[str(f.get("id"))] = (str(f.get("name", "")), int(f.get("price", 0)))
+        for p in catalog.get("plans", []):
+            live_catalog["plan-" + str(p.get("id", ""))] = (str(p.get("name", "")), int(p.get("price", 0)))
+    except Exception:
+        app.logger.exception("Could not load catalogue for checkout")
+        return jsonify({"error": "Menu is temporarily unavailable. Please try again."}), 503
     for item in items:
         if not isinstance(item, dict):
             return jsonify({"error": "Invalid cart item."}), 400
@@ -197,9 +312,9 @@ def create_order():
             qty = int(item.get("qty", 0))
         except (TypeError, ValueError):
             qty = 0
-        if item_id not in CATALOG or qty < 1 or qty > 50:
+        if item_id not in live_catalog or qty < 1 or qty > 50:
             return jsonify({"error": "A cart item is unavailable or has an invalid quantity. Please refresh your menu."}), 400
-        item_name, price = CATALOG[item_id]
+        item_name, price = live_catalog[item_id]
         amount_rupees += Decimal(price) * qty
         verified_items.append({"id": item_id, "name": item_name, "price": price, "qty": qty})
     if amount_rupees <= 0 or amount_rupees > Decimal("100000"):
