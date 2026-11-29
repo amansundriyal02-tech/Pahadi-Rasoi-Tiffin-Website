@@ -14,7 +14,7 @@
 .payment-box{border:1px solid #d4a65c;background:#fff8e8;border-radius:14px;padding:16px;margin:14px 0;text-align:center}.payment-box h3{margin:0 0 8px;color:#7b2d1d}.payment-qr{display:block;width:min(100%,270px);max-height:270px;object-fit:contain;margin:12px auto;background:white;border-radius:10px}.payment-box p{font-size:13px;line-height:1.5}.payment-box details{text-align:left;padding:10px;border:1px solid #e9d9bd;border-radius:8px}.payment-box summary{cursor:pointer;font-weight:700}.payment-box .pay-note{font-size:12px;color:#7b2d1d}.pay-copy{border:1px solid #caa679;background:white;border-radius:7px;padding:5px 9px;margin-left:5px}
 .upi-app-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.upi-app-grid button{display:flex;align-items:center;gap:10px;padding:14px 10px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;color:var(--ink)}.upi-app-grid button span{font-size:23px}.upi-app-grid button b{font-size:14px}.upi-app-grid button:active{transform:scale(.98)}#paidConfirm:disabled{opacity:.45;cursor:not-allowed}
 .plan-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:16px 0 28px}.plan-card{display:block!important;min-width:0}.view:not(.active){display:none!important}.view.active{display:block!important}
-</style>
+#deliveryMap{z-index:1}#deliveryMap .leaflet-control-attribution{font-size:9px}</style>
 </head>
 <body>
 <header class="topbar">
@@ -98,7 +98,15 @@
 <footer><div class="footer-brand">🍲 Pahadi Rasoi</div><p>Homemade vegetarian tiffins across Dehradun.</p><p>📍 Dehradun, Uttarakhand</p><div class="footer-links"><button data-view="admin">Owner panel</button><button data-view="delivery">Delivery panel</button></div><small>© <span id="year"></span> Pahadi Rasoi. All rights reserved.</small></footer>
 <div class="modal-backdrop" id="cartModal"><div class="modal"><div class="modal-head"><div><span class="eyebrow">Your selection</span><h2>Your Cart</h2></div><button class="close" data-close="cartModal">×</button></div><div id="cartItems"></div><div class="cart-total"><span>Total</span><b id="cartTotal">₹0</b></div><button class="primary full" id="checkoutBtn">Continue to checkout</button></div></div>
 <div class="modal-backdrop" id="checkoutModal"><div class="modal checkout"><div class="modal-head"><div><span class="eyebrow">Almost there</span><h2>Checkout</h2></div><button class="close" data-close="checkoutModal">×</button></div>
-<form id="checkoutForm"><label>Your name<input name="name" required placeholder="Enter full name"></label><label>Mobile number<input name="phone" required inputmode="tel" pattern="[0-9]{10}" placeholder="10-digit mobile number"></label><label>Delivery address<textarea name="address" required placeholder="House / street, area, city, PIN code"></textarea></label><label>Service duration<select name="durationUnit"><option value="Days">Days</option><option value="Weeks">Weeks</option><option value="Months" selected>Months</option></select></label>
+<form id="checkoutForm"><label>Your name<input name="name" required placeholder="Enter full name"></label><label>Mobile number<input name="phone" required inputmode="tel" pattern="[0-9]{10}" placeholder="10-digit mobile number"></label><label>Delivery address<textarea name="address" required placeholder="House / street, area, city, PIN code"></textarea></label>
+<div class="location-tools" style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0 14px;background:#fffaf1">
+ <b style="color:var(--red)">📍 Share delivery location</b>
+ <p style="font-size:12px;color:var(--muted);margin:5px 0 10px">Use GPS or tap your exact home location on the map. Please also enter your house number and landmark above.</p>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary small" type="button" id="currentLocationBtn">Use Current Location</button><button class="primary small" type="button" id="chooseMapLocationBtn">Select on Map</button></div>
+ <p id="locationStatus" class="fineprint" style="margin:8px 0 0;text-align:left">Location sharing is optional. Your browser will ask permission.</p>
+ <div id="deliveryMapWrap" style="display:none;margin-top:10px"><div id="deliveryMap" style="height:250px;border-radius:10px;overflow:hidden;border:1px solid var(--line)"></div><p class="fineprint" style="text-align:left">Tap the map to place the pin, then close the map.</p><button type="button" class="small" id="closeDeliveryMapBtn">Done selecting location</button></div>
+ <input type="hidden" name="deliveryCoordinates" id="deliveryCoordinates">
+</div><label>Service duration<select name="durationUnit"><option value="Days">Days</option><option value="Weeks">Weeks</option><option value="Months" selected>Months</option></select></label>
 <label>How many? <input name="durationCount" type="number" min="1" max="365" value="1" required></label>
 <fieldset style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0"><legend style="font-size:12px;font-weight:700;color:#66594c">Which meals do you need? (Select any)</legend>
 <label><input type="checkbox" name="meals" value="Breakfast" style="display:inline;width:auto;margin-right:7px">Breakfast</label>
@@ -181,7 +189,7 @@ function renderPlans(){["breakfast","lunch","dinner"].forEach(meal=>{$("#"+meal+
 function add(id){let f=foods.find(x=>x.id===id);let row=cart.find(x=>x.id===id);if(row)row.qty++;else cart.push({...f,qty:1});save();renderCart();toast(f.name+" added to cart")}
 function total(){return cart.reduce((s,x)=>s+x.price*x.qty,0)}
 function renderCart(){$("#cartCount").textContent=cart.reduce((s,x)=>s+x.qty,0);$("#cartTotal").textContent=money(total());$("#checkoutTotal").textContent=money(total());$("#cartItems").innerHTML=cart.length?cart.map(x=>`<div class="cart-row"><div><b>${x.name}</b><br><small>${money(x.price)} each</small></div><div class="qty"><button data-minus="${x.id}">−</button>${x.qty}<button data-plus="${x.id}">+</button></div><b>${money(x.price*x.qty)}</b></div>`).join(""):"<p>Your cart is empty. Explore the menu to add a meal.</p>";$("#checkoutBtn").disabled=!cart.length;$("#checkoutBtn").style.opacity=cart.length?1:.5}
-function renderOrders(){$("#orderList").innerHTML=orders.length?orders.slice().reverse().map(o=>`<article class="order-card"><div class="order-top"><h3>Order #${o.id}</h3><span class="status">${o.status}</span></div><p>${o.items.map(i=>i.qty+" × "+i.name).join(", ")}<br>${o.name} · ${o.phone}<br>${o.address}<br>${o.type} · ${o.meal} · ${o.payment}</p><b>${money(o.total)}</b></article>`).join(""):"<div class='notice'>No orders yet. Your placed orders will appear here.</div>"}
+function renderOrders(){$("#orderList").innerHTML=orders.length?orders.slice().reverse().map(o=>`<article class="order-card"><div class="order-top"><h3>Order #${o.id}</h3><span class="status">${o.status}</span></div><p>${o.items.map(i=>i.qty+" × "+i.name).join(", ")}<br>${o.name} · ${o.phone}<br>${deliveryAddressHtml(o.address)}<br>${o.type} · ${o.meal} · ${o.payment}</p><b>${money(o.total)}</b></article>`).join(""):"<div class='notice'>No orders yet. Your placed orders will appear here.</div>"}
 function renderFoodManager(){
  const host=$("#foodAdminList"); if(!host)return;
  host.innerHTML=foods.map(f=>`<div class="food-admin-card" data-food-card="${f.id}">
@@ -207,7 +215,7 @@ function renderAdmin(){let revenue=orders.filter(o=>o.paymentStatus==="Paid").re
 const active=subscriptions.filter(s=>s.status==="Active");const counts={Breakfast:0,Lunch:0,Dinner:0};
 active.forEach(s=>(s.meals||[]).forEach(m=>{if(counts[m]!==undefined)counts[m]++}));
 $("#mealSummary").innerHTML=`<b>Recurring tiffin preparation:</b><br>Breakfast: ${counts.Breakfast} · Lunch: ${counts.Lunch} · Dinner: ${counts.Dinner}<br><small>Live subscription records from the database.</small>`;$("#adminOrders").innerHTML=orders.length?orders.slice().reverse().map(o=>`<article class="order-card"><div class="order-top"><h3>#${o.id} · ${o.name}</h3><span class="status">${o.status}</span></div><p>${o.items.map(i=>i.qty+" × "+i.name).join(", ")}<br>📞 ${o.phone}<br>📍 ${o.address}<br>${o.type} · ${o.meal} · ${money(o.total)}<br><b>Payment:</b> ${o.paymentStatus||"Pending verification"} ${o.utr?"· UTR: "+o.utr:""}</p><label>Owner: update payment status<select data-payment-status="${o.id}">${["Pending","Paid","Failed","Refunded"].map(v=>`<option value="${v}" ${(o.paymentStatus||"Pending")===v?"selected":""}>${v}</option>`).join("")}</select></label><label>Update order status<select data-status="${o.id}">${["Placed","Confirmed","Preparing","Ready","Out for Delivery","Delivered","Cancelled"].map(s=>`<option ${o.status===s?"selected":""}>${s}</option>`).join("")}</select></label></article>`).join(""):"<div class='notice'>No orders received yet.</div>";renderFoodManager()}
-function renderDelivery(){let list=orders.filter(o=>["Ready","Out for Delivery"].includes(o.status));$("#deliveryOrders").innerHTML=list.length?list.map(o=>`<article class="order-card"><div class="order-top"><h3>Order #${o.id} · ${o.name}</h3><span class="status">${o.status}</span></div><p>📞 ${o.phone}<br>📍 ${o.address}<br>${o.items.map(i=>i.qty+" × "+i.name).join(", ")}</p><button class="primary small" data-deliver="${o.id}">${o.status==="Ready"?"Mark picked up":"Mark delivered"}</button></article>`).join(""):"<div class='notice'>No ready deliveries assigned right now.</div>"}
+function renderDelivery(){let list=orders.filter(o=>["Ready","Out for Delivery"].includes(o.status));$("#deliveryOrders").innerHTML=list.length?list.map(o=>`<article class="order-card"><div class="order-top"><h3>Order #${o.id} · ${o.name}</h3><span class="status">${o.status}</span></div><p>📞 ${o.phone}<br>📍 ${deliveryAddressHtml(o.address)}<br>${o.items.map(i=>i.qty+" × "+i.name).join(", ")}</p><button class="primary small" data-deliver="${o.id}">${o.status==="Ready"?"Mark picked up":"Mark delivered"}</button></article>`).join(""):"<div class='notice'>No ready deliveries assigned right now.</div>"}
 document.addEventListener("click",async e=>{let a=e.target.closest("[data-add]");if(a)add(Number(a.dataset.add));let p=e.target.closest("[data-plus]");if(p){let id=String(p.dataset.plus),x=cart.find(x=>String(x.id)===id);if(x){x.qty++;save();renderCart()}}let m=e.target.closest("[data-minus]");if(m){let id=String(m.dataset.minus),x=cart.find(x=>String(x.id)===id);if(x){x.qty--;if(x.qty<=0)cart=cart.filter(x=>String(x.id)!==id);save();renderCart()}}let plan=e.target.closest("[data-plan]");if(plan){let p=plans.find(x=>x.id===plan.dataset.plan);cart=[{id:"plan-"+p.id,name:p.name,price:p.price,qty:1,emoji:"🍱",desc:p.desc}];save();renderCart();$("#cartModal").classList.add("open")}let d=e.target.closest("[data-deliver]");if(d){let o=orders.find(x=>x.id===d.dataset.deliver);o.status=o.status==="Ready"?"Out for Delivery":"Delivered";save();renderDelivery();toast("Delivery status updated")}
 let sp=e.target.closest("[data-save-plans]");if(sp){let cards=document.querySelectorAll("[data-plan-card]");for(const card of cards){let id=card.dataset.planCard,plan=plans.find(x=>String(x.id)===String(id));if(!plan)continue;card.querySelectorAll("[data-plan-field]").forEach(el=>{let k=el.dataset.planField;plan[k]=k==="price"?Number(el.value):el.value});if(!plan.name.trim()||!Number.isFinite(plan.price)||plan.price<0||!plan.duration.trim()){toast("Plan name, valid price and duration are required");return}}sp.disabled=true;try{await saveSharedCatalog();toast("Tiffin plans saved for all customers.");}catch(err){toast(err.message)}finally{sp.disabled=false}}
 let sf=e.target.closest("[data-save-food]");if(sf){let id=Number(sf.dataset.saveFood),card=sf.closest("[data-food-card]"),food=foods.find(x=>x.id===id);if(!food)return;card.querySelectorAll("[data-field]").forEach(el=>{let k=el.dataset.field;food[k]=k==="price"?Number(el.value):el.value});if(!food.name.trim()||food.price<0){toast("Food name and valid rate required");return}try{await saveSharedCatalog();toast("Food details saved for all customers.");}catch(err){toast(err.message)}}
@@ -222,6 +230,49 @@ async function saveSharedCatalog(){const token=sessionStorage.getItem("pr_owner_
 
 let ownerLoginBusy=false;
 $("#ownerLoginForm").addEventListener("submit",async e=>{e.preventDefault();if(ownerLoginBusy)return;ownerLoginBusy=true;const form=e.currentTarget,btn=form.querySelector("button[type=submit]"),msg=$("#ownerLoginMessage"),old=btn.textContent;btn.disabled=true;btn.textContent="Checking…";msg.textContent="";const fd=new FormData(form);try{const r=await fetch(PAYMENT_API_BASE+"/api/owner/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:fd.get("email"),password:fd.get("password")})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Login failed.");sessionStorage.setItem("pr_owner_token",data.token);await loadOwnerData();form.reset();$("#ownerLoginModal").classList.remove("open");showView(pendingOwnerView);toast("Owner login successful. Database records loaded.");}catch(err){msg.textContent=err.message||"Unable to login. Please try again.";}finally{ownerLoginBusy=false;btn.disabled=false;btn.textContent=old;}});
+let deliveryMapInstance=null,deliveryMapMarker=null,deliveryMapReady=false,deliveryCoordinates=null;
+function setDeliveryLocation(lat,lng){
+ deliveryCoordinates={lat:Number(lat),lng:Number(lng)};
+ const coordsField=$("#deliveryCoordinates");if(coordsField)coordsField.value=deliveryCoordinates.lat.toFixed(6)+","+deliveryCoordinates.lng.toFixed(6);
+ const address=$("#checkoutForm").elements.namedItem("address");
+ const mapUrl="https://www.google.com/maps?q="+deliveryCoordinates.lat.toFixed(6)+","+deliveryCoordinates.lng.toFixed(6);
+ const base=address.value.split("\n\n📍 Map location:")[0].trim();
+ address.value=(base?base+"\n\n":"")+"📍 Map location: "+mapUrl;
+ $("#locationStatus").textContent="Location added successfully. Please check your house number and landmark above.";
+ if(deliveryMapInstance){const point=[deliveryCoordinates.lat,deliveryCoordinates.lng];deliveryMapInstance.setView(point,17);if(deliveryMapMarker)deliveryMapMarker.setLatLng(point);else deliveryMapMarker=L.marker(point).addTo(deliveryMapInstance);}
+}
+function getCustomerCurrentLocation(){
+ const status=$("#locationStatus");
+ if(!navigator.geolocation){status.textContent="Location is not supported. Please enter your address manually.";return;}
+ status.textContent="Finding your location… Please allow location permission.";
+ navigator.geolocation.getCurrentPosition(pos=>setDeliveryLocation(pos.coords.latitude,pos.coords.longitude),err=>{status.textContent=err.code===1?"Location permission denied. Select on map or enter address manually.":"Could not get location. Please try again or enter address manually.";},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+function loadDeliveryMap(){
+ $("#deliveryMapWrap").style.display="block";
+ const finish=()=>{
+  if(deliveryMapReady){setTimeout(()=>deliveryMapInstance.invalidateSize(),100);return;}
+  const center=deliveryCoordinates?[deliveryCoordinates.lat,deliveryCoordinates.lng]:[30.3165,78.0322];
+  deliveryMapInstance=L.map("deliveryMap").setView(center,deliveryCoordinates?16:12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(deliveryMapInstance);
+  if(deliveryCoordinates)deliveryMapMarker=L.marker(center).addTo(deliveryMapInstance);
+  deliveryMapInstance.on("click",e=>setDeliveryLocation(e.latlng.lat,e.latlng.lng));
+  deliveryMapReady=true;setTimeout(()=>deliveryMapInstance.invalidateSize(),100);
+ };
+ if(window.L){finish();return;}
+ if(!document.querySelector('script[data-leaflet]')){
+  const css=document.createElement("link");css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(css);
+  const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.dataset.leaflet="1";s.onload=finish;s.onerror=()=>{$("#locationStatus").textContent="Map could not load. Use Current Location or enter address manually.";};document.head.appendChild(s);
+ }else{document.querySelector('script[data-leaflet]').addEventListener("load",finish,{once:true});}
+}
+document.addEventListener("click",e=>{
+ if(e.target.id==="currentLocationBtn")getCustomerCurrentLocation();
+ if(e.target.id==="chooseMapLocationBtn")loadDeliveryMap();
+ if(e.target.id==="closeDeliveryMapBtn")$("#deliveryMapWrap").style.display="none";
+});
+function deliveryAddressHtml(value){
+ const escaped=String(value||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ return escaped.replace(/📍 Map location: (https:\/\/www\.google\.com\/maps\?q=[0-9.,-]+)/g,'📍 <a href="$1" target="_blank" rel="noopener">Open delivery location in Google Maps</a>').replace(/\n/g,"<br>");
+}
 let paymentInProgress=false;
 function currentPayChoice(){return new FormData($("#checkoutForm")).get("paymentChoice")||"pay_now";}
 function loadRazorpayCheckout(){return new Promise((resolve,reject)=>{if(window.Razorpay){resolve();return;}const script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.onload=resolve;script.onerror=()=>reject(new Error("Could not load Razorpay Checkout."));document.head.appendChild(script);});}
