@@ -232,9 +232,10 @@ function saveConfirmedOrder(details,items,totalAmount,paymentId,orderId){
 }
 async function startRazorpayPayment(fd){
  if(PAYMENT_API_BASE.includes("YOUR-RENDER-SERVICE"))throw new Error("Backend deployment is not finished yet.");
- const response=await fetch(PAYMENT_API_BASE+"/api/create-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:cart.map(x=>({id:String(x.id),qty:Number(x.qty)}))})});
+ const details=customerOrderDetails(fd);
+ const response=await fetch(PAYMENT_API_BASE+"/api/create-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:cart.map(x=>({id:String(x.id),qty:Number(x.qty)})),customer:details})});
  const created=await response.json();if(!response.ok)throw new Error(created.error||"Could not create payment order.");
- await loadRazorpayCheckout();const details=customerOrderDetails(fd);
+ await loadRazorpayCheckout();
  const checkout=new Razorpay({key:created.key_id,amount:created.amount,currency:created.currency,order_id:created.order_id,name:"Pahadi Rasoi",description:"Tiffin subscription and food order",prefill:{name:details.name,contact:details.phone},notes:{customer_name:details.name,phone:details.phone},theme:{color:"#7b2d1d"},
  handler:async function(result){try{const vr=await fetch(PAYMENT_API_BASE+"/api/verify-payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({razorpay_order_id:result.razorpay_order_id,razorpay_payment_id:result.razorpay_payment_id,razorpay_signature:result.razorpay_signature})});const verified=await vr.json();if(!vr.ok||!verified.verified)throw new Error(verified.error||"Payment verification failed.");saveConfirmedOrder(details,created.items,verified.amount/100,verified.payment_id,verified.order_id);}catch(err){alert("Payment may have been received, but verification needs attention. Contact Pahadi Rasoi and share Payment ID: "+result.razorpay_payment_id+". Do not pay again until checked.");}},
  modal:{ondismiss:()=>toast("Payment window closed. Order is not confirmed.")}
