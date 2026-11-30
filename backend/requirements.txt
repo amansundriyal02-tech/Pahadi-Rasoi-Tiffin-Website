@@ -4,3 +4,4 @@ razorpay>=1.4,<2.0
 gunicorn>=22.0,<24.0
 setuptools==80.9.0
 supabase>=2.15,<3.0
+pywebpush>=2.0,<3.0
