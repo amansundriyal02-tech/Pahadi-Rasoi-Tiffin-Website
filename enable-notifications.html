@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#7b2d1d"><title>Enable Owner Notifications | Pahadi Rasoi</title>
+<style>body{font-family:Arial,sans-serif;background:#fff8ee;color:#34251e;margin:0;padding:24px}.panel{max-width:460px;margin:8vh auto;background:white;padding:24px;border-radius:16px;box-shadow:0 8px 30px #0001}h1{color:#7b2d1d;font-size:24px}label{display:block;margin:14px 0 6px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #d8c8b4;border-radius:8px}button{width:100%;padding:13px;background:#7b2d1d;color:white;border:0;border-radius:9px;font-weight:bold;margin-top:16px;cursor:pointer}#status{font-size:14px;line-height:1.5;margin-top:16px;white-space:pre-wrap}.hint{font-size:13px;color:#65584e}</style></head>
+<body><main class="panel"><h1>🔔 Mahima – Order Notifications</h1><p>Enable browser notifications to receive an alert when a customer completes payment.</p>
+<form id="login"><label>Owner email</label><input name="email" type="email" required autocomplete="username"><label>Owner password</label><input name="password" type="password" required autocomplete="current-password"><button>Login & Enable Notifications</button></form>
+<p class="hint">Open this page on Mahima's phone or computer, allow notifications when asked, and keep this browser installed. Notifications may not arrive if the device is offline or browser notifications are blocked.</p><div id="status" role="status"></div></main>
+<script>
+const API="https://pahadi-rasoi-tiffin-website.onrender.com";
+const $=s=>document.querySelector(s);
+function appKey(s){const p=s.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(p+"=".repeat((4-p.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+$("#login").addEventListener("submit",async e=>{
+ e.preventDefault();const button=$("button");button.disabled=true;$("#status").textContent="Connecting…";
+ try{
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("This browser does not support Web Push. Please use an updated Chrome or Edge.");
+  const fd=new FormData(e.currentTarget);
+  const lr=await fetch(API+"/api/owner/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:fd.get("email"),password:fd.get("password")})});
+  const login=await lr.json();if(!lr.ok)throw new Error(login.error||"Owner login failed.");
+  if(Notification.permission==="denied")throw new Error("Notifications are blocked in browser settings. Allow them for this website, then try again.");
+  const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");
+  const kr=await fetch(API+"/api/push/public-key");const key=await kr.json();if(!kr.ok)throw new Error(key.error||"Push is not configured on server.");
+  const reg=await navigator.serviceWorker.register("./sw.js",{scope:"./"});await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appKey(key.publicKey)});
+  const sr=await fetch(API+"/api/owner/push-subscription",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+login.token},body:JSON.stringify({subscription:sub.toJSON()})});
+  const saved=await sr.json();if(!sr.ok)throw new Error(saved.error||"Could not save notification subscription.");
+  $("#status").textContent="✅ Notifications enabled! Mahima will receive alerts for successfully paid orders and subscriptions.";
+  e.currentTarget.reset();
+ }catch(err){$("#status").textContent="❌ "+err.message;}finally{button.disabled=false;}
+});
+</script></body></html>
