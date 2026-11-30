@@ -12,8 +12,20 @@ from supabase import create_client
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
-allowed_origin = os.environ.get("FRONTEND_ORIGIN", "https://amansundriyal02-tech.github.io")
-CORS(app, resources={r"/api/*": {"origins": [allowed_origin]}})
+# Permit the GitHub Pages origin and the production custom domain.
+# Extra origins can be supplied as a comma-separated FRONTEND_ORIGINS value.
+_default_origins = {
+    "https://amansundriyal02-tech.github.io",
+    "https://pahadirasoi.co.in",
+    "https://www.pahadirasoi.co.in",
+}
+_configured_origins = os.environ.get("FRONTEND_ORIGINS", "").strip()
+if _configured_origins:
+    _default_origins.update(x.strip() for x in _configured_origins.split(",") if x.strip())
+_legacy_origin = os.environ.get("FRONTEND_ORIGIN", "").strip()
+if _legacy_origin:
+    _default_origins.add(_legacy_origin)
+CORS(app, resources={r"/api/*": {"origins": sorted(_default_origins)}})
 
 KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
 KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
