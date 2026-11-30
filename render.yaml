@@ -16,3 +16,9 @@ services:
         sync: false
       - key: FRONTEND_ORIGIN
         value: https://amansundriyal02-tech.github.io
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@pahadirasoi.in
