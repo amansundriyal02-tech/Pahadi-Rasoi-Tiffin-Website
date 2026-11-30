@@ -452,9 +452,10 @@ def verify_payment():
                 "status": "Active"
             }, on_conflict="order_id").execute()
 
+        is_subscription = any(str(item.get("id", "")).startswith("plan-") for item in (row.get("items") or []))
         send_owner_push({
-            "title": "Pahadi Rasoi: Payment received",
-            "body": f"{row.get('customer_name', 'Customer')} paid ₹{int(row.get('total_inr') or 0)}. New order is confirmed.",
+            "title": "Pahadi Rasoi: " + ("Subscription received" if is_subscription else "New paid order"),
+            "body": f"{row.get('customer_name', 'Customer')} paid ₹{int(row.get('total_inr') or 0)}. " + ("New subscription is active." if is_subscription else "Order is confirmed."),
             "url": "https://amansundriyal02-tech.github.io/Pahadi-Rasoi-Tiffin-Website/"
         })
         return jsonify({
