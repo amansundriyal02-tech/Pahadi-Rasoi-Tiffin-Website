@@ -23,6 +23,9 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").stri
 OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "").strip().lower()
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "")
 OWNER_SESSION_SECRET = os.environ.get("OWNER_SESSION_SECRET", "")
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@pahadirasoi.in").strip()
 
 def supabase_client():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
@@ -109,6 +112,62 @@ def owner_session():
     if not owner_required():
         return jsonify({"authenticated": False}), 401
     return jsonify({"authenticated": True, "owner": OWNER_EMAIL})
+
+
+def send_owner_push(payload):
+    """Send best-effort Web Push notifications; never block successful payment confirmation."""
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
+        app.logger.warning("Web Push is not configured; owner notification skipped.")
+        return
+    try:
+        from pywebpush import webpush, WebPushException
+        db = supabase_client()
+        rows = db.table("push_subscriptions").select("endpoint,subscription").execute().data or []
+        for row in rows:
+            subscription = row.get("subscription") or {}
+            try:
+                webpush(
+                    subscription_info=subscription,
+                    data=json.dumps(payload),
+                    vapid_private_key=VAPID_PRIVATE_KEY,
+                    vapid_claims={"sub": VAPID_SUBJECT}
+                )
+            except WebPushException as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                app.logger.warning("Web Push delivery failed (HTTP %s).", status)
+                if status in (404, 410):
+                    db.table("push_subscriptions").delete().eq("endpoint", row.get("endpoint")).execute()
+            except Exception:
+                app.logger.exception("Could not send owner push notification.")
+    except Exception:
+        app.logger.exception("Owner push notification service failed.")
+
+@app.get("/api/push/public-key")
+def push_public_key():
+    if not VAPID_PUBLIC_KEY:
+        return jsonify({"error": "Push notifications are not configured on the server."}), 503
+    return jsonify({"publicKey": VAPID_PUBLIC_KEY})
+
+@app.post("/api/owner/push-subscription")
+def owner_save_push_subscription():
+    if not owner_required():
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    subscription = data.get("subscription")
+    if not isinstance(subscription, dict) or not str(subscription.get("endpoint", "")).startswith("https://"):
+        return jsonify({"error": "Invalid browser push subscription."}), 400
+    keys = subscription.get("keys")
+    if not isinstance(keys, dict) or not keys.get("p256dh") or not keys.get("auth"):
+        return jsonify({"error": "Push subscription keys are missing."}), 400
+    try:
+        supabase_client().table("push_subscriptions").upsert({
+            "endpoint": subscription["endpoint"],
+            "subscription": subscription
+        }, on_conflict="endpoint").execute()
+        return jsonify({"saved": True})
+    except Exception:
+        app.logger.exception("Could not save owner push subscription")
+        return jsonify({"error": "Could not save notification settings. Please try again."}), 503
 
 @app.get("/api/owner/orders")
 def owner_orders():
@@ -392,6 +451,12 @@ def verify_payment():
                 "start_date": row.get("start_date"), "amount_paise": row["total_paise"],
                 "status": "Active"
             }, on_conflict="order_id").execute()
+
+        send_owner_push({
+            "title": "Pahadi Rasoi: Payment received",
+            "body": f"{row.get('customer_name', 'Customer')} paid ₹{int(row.get('total_inr') or 0)}. New order is confirmed.",
+            "url": "https://amansundriyal02-tech.github.io/Pahadi-Rasoi-Tiffin-Website/"
+        })
         return jsonify({
             "verified": True,
             "order_id": order_id,
