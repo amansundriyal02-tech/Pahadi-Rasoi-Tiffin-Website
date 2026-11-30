@@ -281,7 +281,7 @@ function saveConfirmedOrder(details,items,totalAmount,paymentId,orderId){
  const o={id:String(Date.now()).slice(-7),...details,items,total:Number(totalAmount),payment:"Razorpay",paymentId,razorpayOrderId:orderId,status:"Confirmed",paymentStatus:"Paid – Razorpay verified",createdAt:new Date().toISOString()};
  orders.push(o);subscriptions.push({id:"SUB"+o.id,customer:o.name,phone:o.phone,plan:o.durationCount+" "+o.durationUnit,meals:o.meals||[],serviceDays:o.serviceDays||[],startDate:o.startDate,status:"Payment Verified – Confirmed",amount:o.total,address:o.address});
  save();renderCart();renderOrders();$("#checkoutModal").classList.remove("open");$("#checkoutForm").reset();go("orders");
- const ownerNumber="YOUR_BUSINESS_WHATSAPP_NUMBER";
+ const ownerNumber="918218684585";
  const lines=items.map(i=>"• "+i.qty+" x "+i.name+" - ₹"+(i.price*i.qty)).join("\n");
  const message="🍲 PAID ORDER - PAHADI RASOI\nOrder ID: #"+o.id+"\nCustomer: "+o.name+"\nMobile: "+o.phone+"\nItems:\n"+lines+"\nDuration: "+o.durationCount+" "+o.durationUnit+"\nMeals: "+(o.meals||[]).join(", ")+"\nDelivery days: "+(o.serviceDays||[]).join(", ")+"\nStart date: "+o.startDate+"\nAddress: "+o.address+"\nPayment ID: "+paymentId+"\nPAID: ₹"+o.total;
  if(/^\d{10,15}$/.test(ownerNumber))window.open("https://wa.me/"+ownerNumber+"?text="+encodeURIComponent(message),"_blank");
