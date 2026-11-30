@@ -9,10 +9,10 @@ const API="https://pahadi-rasoi-tiffin-website.onrender.com";
 const $=s=>document.querySelector(s);
 function appKey(s){const p=s.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(p+"=".repeat((4-p.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 $("#login").addEventListener("submit",async e=>{
- e.preventDefault();const button=$("button");button.disabled=true;$("#status").textContent="Connecting…";
+ e.preventDefault();const form=e.currentTarget;const button=$("button");button.disabled=true;$("#status").textContent="Connecting…";
  try{
   if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("This browser does not support Web Push. Please use an updated Chrome or Edge.");
-  const fd=new FormData(e.currentTarget);
+  const fd=new FormData(form);
   const lr=await fetch(API+"/api/owner/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:fd.get("email"),password:fd.get("password")})});
   const login=await lr.json();if(!lr.ok)throw new Error(login.error||"Owner login failed.");
   if(Notification.permission==="denied")throw new Error("Notifications are blocked in browser settings. Allow them for this website, then try again.");
@@ -24,7 +24,7 @@ $("#login").addEventListener("submit",async e=>{
   const sr=await fetch(API+"/api/owner/push-subscription",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+login.token},body:JSON.stringify({subscription:sub.toJSON()})});
   const saved=await sr.json();if(!sr.ok)throw new Error(saved.error||"Could not save notification subscription.");
   $("#status").textContent="✅ Notifications enabled! Mahima will receive alerts for successfully paid orders and subscriptions.";
-  e.currentTarget.reset();
+  form.reset();
  }catch(err){$("#status").textContent="❌ "+err.message;}finally{button.disabled=false;}
 });
 </script></body></html>
