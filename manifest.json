@@ -5,6 +5,14 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#fffaf0",
-  "theme_color": "#8b4513",
-  "description": "Pahadi Rasoi veg tiffin and homemade food delivery"
+  "theme_color": "#7b2d1d",
+  "description": "Pahadi Rasoi veg tiffin and homemade food delivery",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
