@@ -47,3 +47,6 @@ A GitHub Actions workflow at `.github/workflows/build-mobile.yml` builds a debug
 - The live website is not modified by this starter branch.
 - Do not add Razorpay secrets, Supabase service-role keys, owner passwords, or `.env` files to this repository or app bundle.
 - Test payment, external links, file uploads, push notifications, and deep links on real devices before store submission.
+
+
+The app now uses bundled screens in `mobile-app/www` and does not load or edit the production website. The live website `index.html` is intentionally kept identical to `main`.
