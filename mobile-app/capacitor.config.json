@@ -1,0 +1,14 @@
+{
+  "appId": "in.co.pahadirasoyi.app",
+  "appName": "Pahadi Rasoyi",
+  "webDir": "www",
+  "server": {
+    "url": "https://pahadirasoi.co.in",
+    "cleartext": false,
+    "allowNavigation": [
+      "pahadirasoi.co.in",
+      "www.pahadirasoi.co.in",
+      "pahadi-rasoi-tiffin-website.onrender.com"
+    ]
+  }
+}
