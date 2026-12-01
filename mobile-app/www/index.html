@@ -1,5 +1,62 @@
 <!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-  <body><p>Connecting to Pahadi Rasoyi…</p></body>
-</html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7b2d1d"><title>Pahadi Rasoyi</title>
+<style>
+:root{--red:#7b2d1d;--cream:#fff8ed;--ink:#34251e;--muted:#796b60;--line:#eadccd}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--red);color:white;padding:22px 18px 18px;position:sticky;top:0;z-index:2;box-shadow:0 3px 14px #32180f22}
+.brand{font-size:22px;font-weight:800}.sub{font-size:12px;opacity:.85;margin-top:3px}
+nav{display:flex;gap:8px;padding:12px 14px;overflow:auto;background:#fff;position:sticky;top:87px;z-index:2;border-bottom:1px solid var(--line)}
+nav button{white-space:nowrap;border:1px solid var(--line);border-radius:22px;padding:9px 14px;background:white;color:var(--red);font-weight:700}
+nav button.active{background:var(--red);color:white}
+main{max-width:720px;margin:auto;padding:18px 14px 100px}.hero{background:#f2dfc8;border-radius:20px;padding:22px;margin-bottom:18px}.hero h1{font-size:27px;margin:5px 0 8px}.hero p{color:var(--muted);margin:0}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 3px 12px #41200a0a}
+h2{font-size:21px;margin:10px 0}h3{font-size:17px;margin:0 0 7px}.muted,.hint{color:var(--muted);font-size:13px}
+input{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;margin:6px 0 13px;font:inherit;background:#fff}
+label{font-size:13px;font-weight:700;color:#59483c}
+button.primary{border:0;border-radius:11px;padding:13px 17px;background:var(--red);color:white;font-weight:800;font-size:15px;width:100%}
+button.secondary{border:1px solid var(--line);border-radius:11px;padding:11px 14px;background:white;color:var(--red);font-weight:700}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{flex:1}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center}.price{font-weight:800;color:var(--red);white-space:nowrap}
+#message{padding:10px 12px;border-radius:10px;background:#f6eadb;color:var(--red);font-size:13px;margin:10px 0}
+.hidden{display:none!important}.empty{text-align:center;padding:24px;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:24px}
+</style>
+</head>
+<body>
+<header><div class="brand">🍲 Pahadi Rasoyi</div><div class="sub">Homemade vegetarian tiffins · Dehradun</div></header>
+<nav><button class="active" data-tab="home">Home</button><button data-tab="menu">Menu</button><button data-tab="account">My Account</button><button data-tab="orders">My Orders</button></nav>
+<main>
+<section id="home" class="screen">
+<div class="hero"><div class="muted">A taste of the hills</div><h1>Ghar jaisa khana,<br><span style="color:var(--red)">Pahadi andaaz.</span></h1><p>Fresh vegetarian meals for breakfast, lunch and dinner.</p></div>
+<div class="card"><h2>Welcome to Pahadi Rasoyi</h2><p class="muted">Explore the menu, create your customer account and view orders linked to your account.</p><button class="primary" data-jump="menu">Explore Menu</button></div>
+<div class="card"><h3>Customer account</h3><p class="muted">Register with your 10-digit mobile number and password. No SMS OTP is used.</p><button class="secondary" data-jump="account">Login / Register</button></div>
+</section>
+<section id="menu" class="screen hidden"><h2>Our Menu</h2><p class="muted">Menu and prices are loaded from the Pahadi Rasoyi service.</p><div id="catalog"><div class="empty">Loading menu…</div></div></section>
+<section id="account" class="screen hidden"><h2 id="accountTitle">Customer Login</h2><div id="accountStatus" class="card hidden"></div><div id="authPanel" class="card">
+<div class="tabs"><button class="secondary" id="loginTab">Login</button><button class="secondary" id="registerTab">Create account</button></div>
+<form id="loginForm"><label>Mobile number</label><input name="phone" inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number" required><label>Password</label><input name="password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required><button class="primary">Login securely</button></form>
+<form id="registerForm" class="hidden"><label>Your name</label><input name="name" maxlength="120" autocomplete="name" required><label>Mobile number</label><input name="phone" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number" required><label>Create password</label><input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required><p class="hint">Use at least 10 characters. No OTP is sent; mobile ownership is not verified.</p><button class="primary">Create account</button></form>
+<div id="message" class="hidden" role="status"></div></div></section>
+<section id="orders" class="screen hidden"><h2>My Orders</h2><div id="ordersList"><div class="empty">Login to view orders placed from your account.</div></div></section>
+</main><footer>Pahadi Rasoyi · Dehradun</footer>
+<script>
+const API="https://pahadi-rasoi-tiffin-website.onrender.com";
+const $=s=>document.querySelector(s);
+let mode="login",customer=null;
+function show(tab){document.querySelectorAll(".screen").forEach(x=>x.classList.toggle("hidden",x.id!==tab));document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));if(tab==="orders")loadOrders();if(tab==="account")refreshAccount();}
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.tab)));
+document.querySelectorAll("[data-jump]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.jump)));
+function setMode(m){mode=m;$("#loginForm").classList.toggle("hidden",m!=="login");$("#registerForm").classList.toggle("hidden",m!=="register");$("#accountTitle").textContent=m==="login"?"Customer Login":"Create Customer Account";$("#message").classList.add("hidden");}
+$("#loginTab").onclick=()=>setMode("login");$("#registerTab").onclick=()=>setMode("register");
+function token(){return sessionStorage.getItem("pr_app_customer_token")||""}
+function refreshAccount(){const t=token();$("#authPanel").classList.toggle("hidden",!!t);$("#accountStatus").classList.toggle("hidden",!t);if(t){let p={};try{p=JSON.parse(sessionStorage.getItem("pr_app_customer")||"{}")}catch{}$("#accountStatus").innerHTML="<h3>You're logged in</h3><p class='muted'>"+escapeHtml(p.name||"Customer")+" · "+escapeHtml(p.phone||"")+"</p><button class='secondary' id='logout'>Logout</button>";$("#logout").onclick=()=>{sessionStorage.removeItem("pr_app_customer_token");sessionStorage.removeItem("pr_app_customer");refreshAccount();};}}
+function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function auth(m,form){const btn=form.querySelector("button");btn.disabled=true;btn.textContent="Please wait…";$("#message").classList.remove("hidden");$("#message").textContent="";try{const fd=new FormData(form),body={phone:String(fd.get("phone")||"").trim(),password:String(fd.get("password")||"")};if(m==="register")body.name=String(fd.get("name")||"").trim();const r=await fetch(API+"/api/customer/"+m,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||"Unable to continue.");sessionStorage.setItem("pr_app_customer_token",d.token);sessionStorage.setItem("pr_app_customer",JSON.stringify(d.customer||{}));form.reset();refreshAccount();$("#message").textContent="Login successful.";setTimeout(()=>show("orders"),400);}catch(e){$("#message").textContent=e.message||"Please try again.";}finally{btn.disabled=false;btn.textContent=m==="login"?"Login securely":"Create account";}}
+$("#loginForm").onsubmit=e=>{e.preventDefault();auth("login",e.currentTarget)};$("#registerForm").onsubmit=e=>{e.preventDefault();auth("register",e.currentTarget)};
+async function loadOrders(){if(!token()){$("#ordersList").innerHTML="<div class='empty'>Please login first to view account orders.</div>";return;}$("#ordersList").innerHTML="<div class='empty'>Loading orders…</div>";try{const r=await fetch(API+"/api/customer/orders",{headers:{Authorization:"Bearer "+token()}});const d=await r.json();if(!r.ok)throw new Error(d.error||"Unable to load orders.");const arr=d.orders||[];$("#ordersList").innerHTML=arr.length?arr.map(o=>"<div class='card'><div class='row'><h3>Order #"+escapeHtml(o.display_order_id||o.id)+"</h3><span class='price'>₹"+escapeHtml(o.total_inr||0)+"</span></div><p class='muted'>"+escapeHtml(o.order_status||"Received")+" · "+escapeHtml(o.payment_status||"Payment pending")+"</p><p>"+(o.items||[]).map(i=>escapeHtml(i.qty||1)+" × "+escapeHtml(i.name||"Item")).join(", ")+"</p></div>").join(""):"<div class='empty'>No orders linked to this account yet. Guest orders are not automatically transferred.</div>";}catch(e){$("#ordersList").innerHTML="<div class='empty'>"+escapeHtml(e.message)+"</div>";}}
+async function loadCatalog(){try{const r=await fetch(API+"/api/catalog");const d=await r.json();if(!r.ok)throw new Error(d.error||"Menu unavailable");const foods=d.foods||[],plans=d.plans||[];$("#catalog").innerHTML=foods.map(x=>"<div class='card item'><div><h3>"+escapeHtml(x.name)+"</h3><div class='muted'>"+escapeHtml(x.desc||x.category||"")+"</div></div><div class='price'>₹"+escapeHtml(x.price)+"</div></div>").join("")+plans.map(x=>"<div class='card item'><div><h3>"+escapeHtml(x.name)+"</h3><div class='muted'>"+escapeHtml(x.desc||x.duration||"")+"</div></div><div class='price'>₹"+escapeHtml(x.price)+"</div></div>").join("");}catch(e){$("#catalog").innerHTML="<div class='empty'>"+escapeHtml(e.message)+"</div>";}}
+refreshAccount();loadCatalog();
+</script></body></html>
