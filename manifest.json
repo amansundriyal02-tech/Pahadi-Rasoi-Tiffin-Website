@@ -1,0 +1,10 @@
+{
+  "name": "Pahadi Rasoi",
+  "short_name": "Pahadi Rasoi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffaf0",
+  "theme_color": "#8b4513",
+  "description": "Pahadi Rasoi veg tiffin and homemade food delivery"
+}
