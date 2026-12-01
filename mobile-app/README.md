@@ -27,9 +27,17 @@ The app currently opens `https://pahadirasoi.co.in` using Capacitor's remote ser
 
 ## Customer login — pending implementation
 
-The chosen flow is mobile number + password (no SMS OTP and no Twilio charges). The current backend does not yet provide a customer registration/login API or customer-owned order history. Do not use a front-end-only password check or store plain-text passwords. Implement password hashing, secure sessions, login rate limits, and customer/order ownership before enabling customer accounts.
+The chosen flow is mobile number + password (no SMS OTP and no Twilio charges). Backend endpoints have been added in this branch:
+- POST /api/customer/register
+- POST /api/customer/login
+- GET /api/customer/session
+- GET /api/customer/orders
 
-The supplied Supabase publishable key is safe for client use, but the service-role key must remain server-side. Do not place secrets in this app bundle. No fake login or hard-coded password is included.
+Before enabling this on the live backend, review and apply `backend/customer_auth_migration.sql` in the Supabase SQL Editor, then add a strong random `CUSTOMER_SESSION_SECRET` environment variable to the Render backend and deploy the backend branch deliberately. Do not expose the Supabase service-role key.
+
+Important limitation: because SMS OTP was declined, a mobile number is not verified as belonging to the person registering it. Do not use this login to recover or expose historical orders by phone number. The API only returns orders newly linked to the authenticated account. A secure phone-ownership verification or manual owner approval is needed before treating the phone number as verified. Password hashes use Werkzeug scrypt; login attempts are rate-limited using the migration table.
+
+The mobile app currently loads the existing website; customer login screens and authenticated checkout integration are still pending. Do not place secrets in the app bundle. No fake login or hard-coded password is included.
 
 ## Android build
 
