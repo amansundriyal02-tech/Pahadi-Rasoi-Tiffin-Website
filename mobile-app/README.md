@@ -25,17 +25,15 @@ npx cap open ios
 
 The app currently opens `https://pahadirasoi.co.in` using Capacitor's remote server setting. The native projects are generated locally and intentionally are not committed here.
 
-## Customer mobile OTP login — pending configuration
+## Customer login — pending implementation
 
-The existing website currently implements owner email/password login only; it does not yet implement customer accounts or OTP. The backend has Supabase service-role access, but that key must remain server-side and must never be placed in the mobile app.
+The chosen flow is mobile number + password (no SMS OTP and no Twilio charges). The current backend does not yet provide a customer registration/login API or customer-owned order history. Do not use a front-end-only password check or store plain-text passwords. Implement password hashing, secure sessions, login rate limits, and customer/order ownership before enabling customer accounts.
 
-Recommended implementation: Supabase Auth phone OTP using the public Supabase project URL and anon/publishable key in the client, with an SMS provider configured in Supabase Auth. Before enabling it:
-1. Confirm the Supabase project URL and public anon/publishable key (never share the service-role key).
-2. Configure an SMS provider and sender/template in Supabase Auth.
-3. Configure allowed redirect/deep-link URLs for `in.co.pahadirasoyi.app`.
-4. Add customer profile/order ownership rules and test order history access before release.
+The supplied Supabase publishable key is safe for client use, but the service-role key must remain server-side. Do not place secrets in this app bundle. No fake login or hard-coded password is included.
 
-No fake OTP or hard-coded verification is included. OTP cannot work until the SMS provider and Supabase Auth settings are configured and the website/app customer flow is implemented.
+## Android build
+
+A GitHub Actions workflow at `.github/workflows/build-mobile.yml` builds a debug APK on pushes to `mobile-app-starter` or when manually dispatched. Open the repository's Actions tab and download the `pahadi-rasoyi-android-debug` artifact after a successful run. This debug APK is for device testing only, not Play Store release. A signed release build, app signing key, store listing, privacy policy, and review are still required. iOS requires macOS/Xcode and Apple signing; this workflow does not publish an iPhone app.
 
 ## Important
 - The live website is not modified by this starter branch.
