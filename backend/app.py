@@ -4,11 +4,13 @@ import os
 import json
 import time
 import base64
+import re
 from decimal import Decimal
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 import razorpay
 from supabase import create_client
+from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
@@ -35,6 +37,7 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").stri
 OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "").strip().lower()
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "")
 OWNER_SESSION_SECRET = os.environ.get("OWNER_SESSION_SECRET", "")
+CUSTOMER_SESSION_SECRET = os.environ.get("CUSTOMER_SESSION_SECRET", "").strip()
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@pahadirasoi.in").strip()
@@ -125,6 +128,126 @@ def owner_session():
         return jsonify({"authenticated": False}), 401
     return jsonify({"authenticated": True, "owner": OWNER_EMAIL})
 
+
+
+def _normalize_customer_phone(value):
+    phone = re.sub(r"[\\s()+-]", "", str(value or ""))
+    if phone.startswith("91") and len(phone) == 12:
+        phone = phone[2:]
+    return phone if re.fullmatch(r"[6-9][0-9]{9}", phone) else ""
+
+def _customer_token(customer_id, phone):
+    if not CUSTOMER_SESSION_SECRET:
+        raise RuntimeError("Customer authentication is not configured.")
+    payload = _b64url(json.dumps({
+        "sub": str(customer_id), "phone": phone,
+        "exp": int(time.time()) + 7 * 24 * 60 * 60
+    }, separators=(",", ":")).encode("utf-8"))
+    signature = _b64url(hmac.new(CUSTOMER_SESSION_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest())
+    return payload + "." + signature
+
+def _customer_from_request():
+    header = request.headers.get("Authorization", "")
+    token = header[7:].strip() if header.startswith("Bearer ") else ""
+    if not CUSTOMER_SESSION_SECRET or not token or "." not in token:
+        return None
+    try:
+        payload_part, signature = token.rsplit(".", 1)
+        expected = hmac.new(CUSTOMER_SESSION_SECRET.encode("utf-8"), payload_part.encode("ascii"), hashlib.sha256).digest()
+        if not hmac.compare_digest(_b64url(expected), signature):
+            return None
+        payload = json.loads(base64.urlsafe_b64decode(payload_part + "=" * (-len(payload_part) % 4)))
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        return {"id": str(payload.get("sub", "")), "phone": str(payload.get("phone", ""))}
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+@app.post("/api/customer/register")
+def customer_register():
+    if not CUSTOMER_SESSION_SECRET:
+        return jsonify({"error": "Customer login is not configured on the server."}), 503
+    data = request.get_json(silent=True) or {}
+    phone = _normalize_customer_phone(data.get("phone"))
+    name = str(data.get("name", "")).strip()[:120]
+    password = str(data.get("password", ""))
+    if not phone or not name or len(password) < 10 or len(password) > 128:
+        return jsonify({"error": "Enter a valid 10-digit Indian mobile number, name, and password of 10–128 characters."}), 400
+    try:
+        db = supabase_client()
+        existing = db.table("customer_accounts").select("id").eq("phone", phone).limit(1).execute()
+        if existing.data:
+            return jsonify({"error": "An account already exists for this mobile number. Please log in."}), 409
+        saved = db.table("customer_accounts").insert({
+            "phone": phone, "name": name,
+            "password_hash": generate_password_hash(password, method="scrypt")
+        }).execute()
+        if not saved.data:
+            return jsonify({"error": "Account could not be created. Please try again."}), 503
+        row = saved.data[0]
+        return jsonify({"created": True, "token": _customer_token(row["id"], phone),
+                        "customer": {"id": row["id"], "name": row["name"], "phone": phone}}), 201
+    except Exception:
+        app.logger.exception("Customer registration failed")
+        return jsonify({"error": "Unable to create account right now. Please try again."}), 503
+
+@app.post("/api/customer/login")
+def customer_login():
+    if not CUSTOMER_SESSION_SECRET:
+        return jsonify({"error": "Customer login is not configured on the server."}), 503
+    data = request.get_json(silent=True) or {}
+    phone = _normalize_customer_phone(data.get("phone"))
+    password = str(data.get("password", ""))
+    if not phone or not password or len(password) > 128:
+        return jsonify({"error": "Enter your registered mobile number and password."}), 400
+    try:
+        db = supabase_client()
+        ip_hash = hmac.new(CUSTOMER_SESSION_SECRET.encode("utf-8"),
+                           request.remote_addr.encode("utf-8"), hashlib.sha256).hexdigest()
+        cutoff = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(minutes=15)
+        recent = db.table("customer_login_attempts").select("id").eq("ip_hash", ip_hash).gte("created_at", cutoff.isoformat()).execute()
+        if len(recent.data or []) >= 10:
+            return jsonify({"error": "Too many login attempts. Please wait 15 minutes and try again."}), 429
+        db.table("customer_login_attempts").insert({"ip_hash": ip_hash}).execute()
+        result = db.table("customer_accounts").select("id,name,phone,password_hash").eq("phone", phone).limit(1).execute()
+        row = result.data[0] if result.data else None
+        if not row or not check_password_hash(row["password_hash"], password):
+            return jsonify({"error": "Mobile number or password is incorrect."}), 401
+        return jsonify({"token": _customer_token(row["id"], phone),
+                        "customer": {"id": row["id"], "name": row["name"], "phone": phone},
+                        "expires_in": 604800})
+    except Exception:
+        app.logger.exception("Customer login failed")
+        return jsonify({"error": "Unable to log in right now. Please try again."}), 503
+
+@app.get("/api/customer/session")
+def customer_session():
+    customer = _customer_from_request()
+    if not customer:
+        return jsonify({"authenticated": False}), 401
+    try:
+        result = supabase_client().table("customer_accounts").select("id,name,phone").eq("id", customer["id"]).limit(1).execute()
+        if not result.data:
+            return jsonify({"authenticated": False}), 401
+        row = result.data[0]
+        return jsonify({"authenticated": True, "customer": row})
+    except Exception:
+        app.logger.exception("Customer session lookup failed")
+        return jsonify({"error": "Unable to check session."}), 503
+
+@app.get("/api/customer/orders")
+def customer_orders():
+    customer = _customer_from_request()
+    if not customer:
+        return jsonify({"error": "Please log in to view your orders."}), 401
+    try:
+        result = supabase_client().table("orders").select(
+            "id,display_order_id,customer_name,items,total_inr,order_status,payment_status,created_at"
+        ).eq("customer_id", customer["id"]).order("created_at", desc=True).limit(100).execute()
+        return jsonify({"orders": result.data or []})
+    except Exception:
+        app.logger.exception("Could not load customer order history")
+        return jsonify({"error": "Unable to load your orders right now."}), 503
 
 def send_owner_push(payload):
     """Send best-effort Web Push notifications; never block successful payment confirmation."""
@@ -358,6 +481,7 @@ def create_order():
     customer = data.get("customer") or {}
     if not isinstance(items, list) or not items or len(items) > 30:
         return jsonify({"error": "Your cart is empty or contains too many different items."}), 400
+    account = _customer_from_request()
     name = str(customer.get("name", "")).strip()[:120]
     phone = str(customer.get("phone", "")).strip()[:20]
     address = str(customer.get("address", "")).strip()[:500]
@@ -400,6 +524,7 @@ def create_order():
         try:
             supabase_client().table("orders").insert({
                 "razorpay_order_id": order["id"],
+                **({"customer_id": account["id"]} if account else {}),
                 "customer_name": name, "phone": phone, "address": address,
                 "duration_unit": str(customer.get("durationUnit", ""))[:30] or None,
                 "duration_count": int(customer.get("durationCount") or 0) or None,
