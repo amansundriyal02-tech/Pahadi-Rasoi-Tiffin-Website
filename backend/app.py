@@ -20,6 +20,8 @@ _default_origins = {
     "https://amansundriyal02-tech.github.io",
     "https://pahadirasoi.co.in",
     "https://www.pahadirasoi.co.in",
+    "capacitor://localhost",
+    "http://localhost",
 }
 _configured_origins = os.environ.get("FRONTEND_ORIGINS", "").strip()
 if _configured_origins:
