@@ -61,6 +61,16 @@
 @media(max-width:540px){.food-card .food-emoji img{height:125px;min-height:125px}}
 
 </style>
+<style>
+.paid-success{display:flex;gap:16px;align-items:flex-start;background:#eef5e9;border:1px solid #c9d9bd;border-radius:18px;padding:20px;margin:0 0 22px}
+.paid-success[hidden]{display:none}
+.paid-success-icon{width:42px;height:42px;flex:0 0 42px;border-radius:50%;display:grid;place-items:center;background:#526b43;color:#fff;font-size:24px;font-weight:800}
+.paid-success h2{margin:0 0 6px;color:#36502f}
+.paid-success p{margin:0 0 14px;color:#40513a;line-height:1.5}
+.app-download-link{display:inline-block;text-decoration:none;margin:0 0 8px}
+.paid-success small{display:block;color:#5d6857;font-size:12px;line-height:1.5}
+@media(max-width:600px){.paid-success{padding:15px;gap:11px}.paid-success-icon{width:34px;height:34px;flex-basis:34px}}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -134,6 +144,13 @@
 </section>
 <section id="orders" class="view">
  <div class="page-heading"><span class="eyebrow">Your kitchen account</span><h1>My Orders</h1><p>Recent orders placed on this browser.</p></div>
+ <div id="paidOrderSuccess" class="paid-success" hidden role="status" aria-live="polite">
+  <div class="paid-success-icon">✓</div>
+  <div><h2>Order confirmed!</h2><p>Your payment has been verified successfully. Thank you for choosing Pahadi Rasoyi.</p>
+   <a class="primary app-download-link" href="https://drive.google.com/uc?export=download&id=1flL5DSki3ImBuV9ruUO9OB5I81vheeDB" target="_blank" rel="noopener">Download Pahadi Rasoyi App</a>
+   <small>Android app • APK file. If prompted, allow your browser to install apps from this source.</small>
+  </div>
+ </div>
  <div id="orderList" class="order-list"></div>
 </section>
 <section id="admin" class="view">
@@ -344,10 +361,10 @@ function customerOrderDetails(fd){return {name:fd.get("name"),phone:fd.get("phon
 function saveConfirmedOrder(details,items,totalAmount,paymentId,orderId){
  const o={id:String(Date.now()).slice(-7),...details,items,total:Number(totalAmount),payment:"Razorpay",paymentId,razorpayOrderId:orderId,status:"Confirmed",paymentStatus:"Paid – Razorpay verified",createdAt:new Date().toISOString()};
  orders.push(o);subscriptions.push({id:"SUB"+o.id,customer:o.name,phone:o.phone,plan:o.durationCount+" "+o.durationUnit,meals:o.meals||[],serviceDays:o.serviceDays||[],startDate:o.startDate,status:"Payment Verified – Confirmed",amount:o.total,address:o.address});
- save();renderCart();renderOrders();$("#checkoutModal").classList.remove("open");$("#checkoutForm").reset();go("orders");
+ save();renderCart();renderOrders();$("#checkoutModal").classList.remove("open");$("#checkoutForm").reset();go("orders");const successNotice=document.getElementById("paidOrderSuccess");if(successNotice)successNotice.hidden=false;
  const ownerNumber="918755390103";
  const lines=items.map(i=>"• "+i.qty+" x "+i.name+" - ₹"+(i.price*i.qty)).join("\n");
- const message="🍲 PAID ORDER - PAHADI RASOYI\nOrder ID: #"+o.id+"\nCustomer: "+o.name+"\nMobile: "+o.phone+"\nItems:\n"+lines+"\nDuration: "+o.durationCount+" "+o.durationUnit+"\nMeals: "+(o.meals||[]).join(", ")+"\nDelivery days: "+(o.serviceDays||[]).join(", ")+"\nStart date: "+o.startDate+"\nAddress: "+o.address+"\nPayment ID: "+paymentId+"\nPAID: ₹"+o.total;
+ const message="🍲 PAID ORDER - PAHADI RASOYI\nOrder ID: #"+o.id+"\nCustomer: "+o.name+"\nMobile: "+o.phone+"\nItems:\n"+lines+"\nDuration: "+o.durationCount+" "+o.durationUnit+"\nMeals: "+(o.meals||[]).join(", ")+"\nDelivery days: "+(o.serviceDays||[]).join(", ")+"\nStart date: "+o.startDate+"\nAddress: "+o.address+"\nPayment ID: "+paymentId+"\nPAID: ₹"+o.total+"\nDownload Pahadi Rasoyi App: https://drive.google.com/uc?export=download&id=1flL5DSki3ImBuV9ruUO9OB5I81vheeDB";
  if(/^\d{10,15}$/.test(ownerNumber))window.open("https://wa.me/"+ownerNumber+"?text="+encodeURIComponent(message),"_blank");
  cart=[];save();renderCart();toast("Payment verified! Your order is confirmed.");
 }
