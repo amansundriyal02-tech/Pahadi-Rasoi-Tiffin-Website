@@ -131,7 +131,7 @@ def owner_session():
 
 
 def _normalize_customer_phone(value):
-    phone = re.sub(r"[\\s()+-]", "", str(value or ""))
+    phone = re.sub(r"[\s()+-]", "", str(value or ""))
     if phone.startswith("91") and len(phone) == 12:
         phone = phone[2:]
     return phone if re.fullmatch(r"[6-9][0-9]{9}", phone) else ""
@@ -471,6 +471,7 @@ def health():
         "supabase_configured": database_configured,
         "supabase_connected": database_connected,
         "owner_login_configured": bool(OWNER_EMAIL and OWNER_PASSWORD and OWNER_SESSION_SECRET),
+        "customer_login_configured": bool(CUSTOMER_SESSION_SECRET),
         "mode": "live" if KEY_ID.startswith("rzp_live_") else "test"
     })
 
