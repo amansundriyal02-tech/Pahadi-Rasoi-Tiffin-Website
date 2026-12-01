@@ -25,7 +25,7 @@ npx cap open ios
 
 The app currently opens `https://pahadirasoi.co.in` using Capacitor's remote server setting. The native projects are generated locally and intentionally are not committed here.
 
-## Customer login — pending implementation
+## Customer login — implemented on the website branch
 
 The chosen flow is mobile number + password (no SMS OTP and no Twilio charges). Backend endpoints have been added in this branch:
 - POST /api/customer/register
@@ -37,7 +37,7 @@ Before enabling this on the live backend, review and apply `backend/customer_aut
 
 Important limitation: because SMS OTP was declined, a mobile number is not verified as belonging to the person registering it. Do not use this login to recover or expose historical orders by phone number. The API only returns orders newly linked to the authenticated account. A secure phone-ownership verification or manual owner approval is needed before treating the phone number as verified. Password hashes use Werkzeug scrypt; login attempts are rate-limited using the migration table.
 
-The mobile app currently loads the existing website; customer login screens and authenticated checkout integration are still pending. Do not place secrets in the app bundle. No fake login or hard-coded password is included.
+The website `index.html` on this branch now includes mobile-number/password login and registration, authenticated My Orders, and sends the customer bearer token with checkout so newly placed orders can be linked to the account. The Capacitor app loads the website remotely, so these screens appear in the app after the website branch is safely deployed. Do not place secrets in the app bundle. No fake login or hard-coded password is included.
 
 ## Android build
 
