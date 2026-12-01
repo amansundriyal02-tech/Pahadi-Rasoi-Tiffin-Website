@@ -1,0 +1,44 @@
+name: Build iOS Simulator App
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - mobile-app-starter
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/build-ios.yml"
+
+jobs:
+  build-ios-simulator:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        working-directory: mobile-app
+        run: npm install
+      - name: Add iOS platform
+        working-directory: mobile-app
+        run: npx cap add ios
+      - name: Sync Capacitor
+        working-directory: mobile-app
+        run: npx cap sync ios
+      - name: Build iOS Simulator app
+        working-directory: mobile-app
+        run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package simulator app
+        working-directory: mobile-app
+        run: |
+          cd build/Build/Products/Debug-iphonesimulator
+          /usr/bin/zip -r "$GITHUB_WORKSPACE/Pahadi-Rasoyi-iOS-Simulator.zip" App.app
+      - name: Upload iOS simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pahadi-rasoyi-ios-simulator
+          path: Pahadi-Rasoyi-iOS-Simulator.zip
+          retention-days: 30
